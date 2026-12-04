@@ -39,7 +39,7 @@
   #controls {
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
     padding: 24px 16px calc(20px + env(safe-area-inset-bottom));
-    display: flex; gap: 12px; justify-content: center;
+    display: none !important;
     background: linear-gradient(to top, rgba(0,0,0,.75), transparent 70%);
     opacity: 0; pointer-events: none; transition: opacity .28s;
   }
@@ -94,7 +94,7 @@
 <button id="playHint" class="play-hint hidden" title="点击播放">▶</button>
 
 <!-- 仅保留静音和全屏按键 -->
-<div id="controls">
+<div id="controls" hidden>
   <button class="ctrl" id="muteBtn" title="静音 / 取消静音 (M)">🔇</button>
   <button class="ctrl" id="fsBtn" title="全屏 (Enter)">⛶</button>
 </div>
@@ -283,6 +283,13 @@
       player.muted = false;
       syncMute();
       playHint.classList.add('hidden');
+    }
+    try {
+      if (!document.fullscreenElement) {
+        await document.documentElement.requestFullscreen();
+      }
+    } catch (err) {
+      console.log("全屏失败，可能是被浏览器拦截了:", err);
     }
     try { await player.play(); playHint.classList.add('hidden'); } catch (e) {}
   });
