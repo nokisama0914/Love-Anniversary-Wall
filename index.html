@@ -3,141 +3,312 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
 <title>恋爱纪念墙</title>
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
-  html, body { 
-    height: 100%; 
-    overflow: hidden; 
-    background: #000; 
+  html, body { height: 100%; }
+  body {
+    background: #000; color: #fff;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    overflow: hidden; user-select: none; -webkit-tap-highlight-color: transparent;
   }
-  
-  /* 视频全屏铺满 */
-  video {
-    width: 100vw; 
-    height: 100vh; 
-    object-fit: contain; /* contain 保留完整画面，cover 会裁切边缘铺满 */
-    background: #000;
+  #player {
+    position: fixed; inset: 0; width: 100%; height: 100%;
+    background: #000; z-index: 1; object-fit: contain;
   }
 
-  /* 全屏按钮样式 */
-  #fsBtn {
-    position: fixed;
-    right: 24px;
-    bottom: 24px;
-    z-index: 100;
-    width: 48px;
-    height: 48px;
-    border-radius: 8px;
-    background: rgba(28, 30, 40, 0.6);
-    border: 1px solid rgba(255, 255, 255, 0.15);
-    color: #fff;
-    font-size: 24px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
-    transition: background 0.2s, opacity 0.3s;
-    opacity: 0.5; /* 默认半透明，不抢眼 */
-  }
-
-  #fsBtn:hover {
-    background: rgba(255, 255, 255, 0.2);
-    opacity: 1;
-  }
-
-  /* 鼠标不动时隐藏按钮 */
-  #fsBtn.idle {
-    opacity: 0;
+  #status {
+    position: fixed; left: 0; right: 0; top: 0; z-index: 6;
+    padding: 18px 16px calc(18px + env(safe-area-inset-top));
+    text-align: center; font-size: 14px; color: #98a1b6;
+    background: linear-gradient(to bottom, rgba(0,0,0,.6), transparent);
     pointer-events: none;
   }
 
-  /* 全屏状态下的按钮图标调整 */
-  #fsBtn.active {
-    font-size: 20px;
+  #info {
+    position: fixed; left: 50%; bottom: 92px; transform: translateX(-50%);
+    z-index: 9; max-width: 80vw; padding: 6px 14px; border-radius: 999px;
+    font-size: 12px; color: #c7d2fe; background: rgba(20,22,30,.6);
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    opacity: 0; transition: opacity .3s; pointer-events: none;
+  }
+  #info.show { opacity: 1; }
+
+  .play-hint {
+    position: fixed; left: 50%; top: 50%; transform: translate(-50%,-50%);
+    z-index: 8; width: 88px; height: 88px; padding-left: 8px;
+    display: grid; place-items: center; border-radius: 50%;
+    border: 1px solid rgba(255,255,255,.25); background: rgba(255,255,255,.14);
+    backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    color: #fff; font-size: 30px; cursor: pointer;
+  }
+  .hidden { display: none !important; }
+
+  #controls {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
+    padding: 24px 16px calc(20px + env(safe-area-inset-bottom));
+    display: flex; gap: 12px; justify-content: center;
+    background: linear-gradient(to top, rgba(0,0,0,.75), transparent 70%);
+    opacity: 0; pointer-events: none; transition: opacity .28s;
+  }
+  #controls.show { opacity: 1; pointer-events: auto; }
+  
+  .ctrl {
+    width: 48px; height: 48px; display: grid; place-items: center;
+    border-radius: 50%; border: 1px solid rgba(255,255,255,.16);
+    background: rgba(28,30,40,.62); backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px); color: #fff; font-size: 18px;
+    cursor: pointer; transition: background .2s, transform .1s;
+  }
+  .ctrl:hover { background: rgba(255,255,255,.22); }
+  .ctrl:active { transform: scale(.9); }
+
+  #toast {
+    position: fixed; left: 50%; bottom: 150px; z-index: 60;
+    max-width: 88vw; padding: 10px 20px; border-radius: 999px;
+    font-size: 13px; text-align: center; background: rgba(20,22,30,.94);
+    border: 1px solid rgba(255,255,255,.12);
+    transform: translate(-50%, 12px); opacity: 0; pointer-events: none;
+    transition: opacity .25s, transform .25s;
+  }
+  #toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+  #errorBox {
+    position: fixed; inset: 0; z-index: 20;
+    display: flex; align-items: center; justify-content: center;
+    padding: 24px; text-align: center;
+    background: radial-gradient(circle at 50% 25%, #1a2135 0%, #05070c 70%);
+  }
+  #errorBox .inner { max-width: 480px; }
+  #errorBox h1 { font-size: 20px; margin-bottom: 12px; }
+  #errorBox p { font-size: 14px; line-height: 1.8; color: #98a1b6; }
+  #errorBox code {
+    display: inline-block; margin-top: 4px; padding: 2px 7px;
+    border-radius: 5px; background: rgba(255,255,255,.1);
+    font-family: ui-monospace, Menlo, Consolas, monospace;
+    font-size: 12.5px; color: #c7d2fe;
+  }
+
+  @media (max-width: 480px) {
+    .ctrl { width: 44px; height: 44px; font-size: 16px; }
+    #info { bottom: 84px; }
   }
 </style>
 </head>
 <body>
 
-<!-- 视频标签：没有 controls 属性 -->
-<video id="bgVideo" autoplay loop muted playsinline></video>
+<video id="player" playsinline preload="auto"></video>
 
-<!-- 唯一的全屏按钮 -->
-<button id="fsBtn" title="全屏 / 退出全屏">⛶</button>
+<div id="status">正在加载视频列表…</div>
+<button id="playHint" class="play-hint hidden" title="点击播放">▶</button>
+<div id="info"></div>
+
+<!-- 这里只保留全屏按钮 -->
+<div id="controls">
+  <button class="ctrl" id="fsBtn" title="全屏">⛶</button>
+</div>
+
+<div id="toast"></div>
 
 <script>
 (function () {
   'use strict';
 
-  const video = document.getElementById('bgVideo');
-  const fsBtn = document.getElementById('fsBtn');
-
-  // ==========================================
-  // 1. 视频加载逻辑（随机播放）
-  // ==========================================
-  const videoList = [
-    "videos/Love-Anniversary-Wall.mp4", // 换成你 GitHub 仓库里的真实路径
+  const FALLBACK_LIST = [
+    // "videos/01.mp4",
+    // "videos/02.mp4",
   ];
 
-  if (videoList.length > 0) {
-    const randomVideo = videoList[Math.floor(Math.random() * videoList.length)];
-    video.src = randomVideo;
-    video.play().catch(e => console.log("自动播放被拦截:", e));
+  const $ = (id) => document.getElementById(id);
+  const player   = $('player');
+  const statusEl = $('status');
+  const infoEl   = $('info');
+  const controls = $('controls');
+  const playHint = $('playHint');
+  const toastEl  = $('toast');
+
+  let list = [];
+  let bag = [];
+  let lastIndex = -1;
+  let failStreak = 0;
+
+  // 强制默认静音和循环，因为已经没有控制按钮了
+  const muted = true;
+  const loopMode = true;
+
+  function toast(msg, ms = 2200) {
+    toastEl.textContent = msg;
+    toastEl.classList.add('show');
+    clearTimeout(toast._t);
+    toast._t = setTimeout(() => toastEl.classList.remove('show'), ms);
   }
 
-  // 播完自动换下一个
-  video.addEventListener('ended', () => {
-    const nextVideo = videoList[Math.floor(Math.random() * videoList.length)];
-    video.src = nextVideo;
-    video.play().catch(e => console.log(e));
-  });
-
-  // ==========================================
-  // 2. 全屏控制逻辑
-  // ==========================================
-  fsBtn.addEventListener('click', () => {
-    if (!document.fullscreenElement) {
-      // 进入全屏
-      document.documentElement.requestFullscreen().catch(err => {
-        console.log(`全屏失败: ${err.message}`);
-      });
-    } else {
-      // 退出全屏
-      document.exitFullscreen();
-    }
-  });
-
-  // 监听全屏状态变化，改变图标
-  document.addEventListener('fullscreenchange', () => {
-    if (document.fullscreenElement) {
-      fsBtn.textContent = '✖'; // 或者用 '退出全屏' 等图标
-      fsBtn.title = "退出全屏";
-    } else {
-      fsBtn.textContent = '⛶';
-      fsBtn.title = "全屏";
-    }
-  });
-
-  // ==========================================
-  // 3. 鼠标静止 2 秒后隐藏全屏按钮（沉浸体验）
-  // ==========================================
-  let idleTimer = null;
-  function showBtn() {
-    fsBtn.classList.remove('idle');
-    clearTimeout(idleTimer);
-    idleTimer = setTimeout(() => {
-      fsBtn.classList.add('idle');
-    }, 2000); // 2000毫秒 = 2秒
+  function showInfo(text) {
+    infoEl.textContent = text;
+    infoEl.classList.add('show');
+    clearTimeout(showInfo._t);
+    showInfo._t = setTimeout(() => infoEl.classList.remove('show'), 3200);
   }
 
-  window.addEventListener('mousemove', showBtn);
-  window.addEventListener('touchstart', showBtn, { passive: true });
-  
-  // 页面刚加载时显示一下，然后开始倒计时隐藏
-  showBtn();
+  function normalize(data) {
+    if (!Array.isArray(data)) return [];
+    return data.map(function (it) {
+      if (typeof it === 'string') return { src: it, title: '' };
+      if (it && typeof it.src === 'string') {
+        return { src: it.src, title: typeof it.title === 'string' ? it.title : '' };
+      }
+      return null;
+    }).filter(Boolean);
+  }
+
+  async function loadList() {
+    try {
+      const res = await fetch('videos.json', { cache: 'no-cache' });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const arr = normalize(await res.json());
+      if (arr.length) return arr;
+      throw new Error('videos.json 为空');
+    } catch (e) {
+      if (FALLBACK_LIST.length) {
+        console.info('videos.json 加载失败，使用内置列表：', e.message);
+        return normalize(FALLBACK_LIST);
+      }
+      throw e;
+    }
+  }
+
+  /* 洗牌袋：随机且这一轮内不重复 */
+  function nextIndex() {
+    if (!list.length) return -1;
+    if (list.length === 1) return 0;
+    if (bag.length === 0) {
+      bag = list.map(function (_, i) { return i; });
+      for (let i = bag.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        const t = bag[i]; bag[i] = bag[j]; bag[j] = t;
+      }
+      if (bag.length > 1 && bag[bag.length - 1] === lastIndex) {
+        const t = bag[0]; bag[0] = bag[bag.length - 1]; bag[bag.length - 1] = t;
+      }
+    }
+    return bag.pop();
+  }
+
+  async function playIndex(idx) {
+    if (idx < 0 || idx >= list.length) return;
+    const item = list[idx];
+    lastIndex = idx;
+
+    player.src = item.src;
+    player.loop = loopMode;
+    player.muted = muted;
+    player.load();
+
+    const label = item.title || item.src.split('/').pop();
+    showInfo((idx + 1) + ' / ' + list.length + ' · ' + label);
+
+    try {
+      await player.play();
+      playHint.classList.add('hidden');
+      failStreak = 0;
+    } catch (err) {
+      if (err && err.name === 'AbortError') return;
+      playHint.classList.remove('hidden');
+    }
+  }
+
+  async function playNext() {
+    const idx = nextIndex();
+    if (idx >= 0) await playIndex(idx);
+  }
+
+  player.addEventListener('error', function () {
+    if (!player.getAttribute('src')) return;
+    failStreak++;
+    if (failStreak >= list.length) {
+      toast('所有视频都无法播放，请检查路径、格式或服务器是否支持 Range', 5000);
+      return;
+    }
+    toast('该视频无法播放，自动换一个', 2000);
+    setTimeout(playNext, 400);
+  });
+
+  // 如果强制循环了，就不会触发 ended，所以这段逻辑不冲突，留着以防万一
+  player.addEventListener('ended', function () {
+    if (!loopMode) playNext();
+  });
+
+  function showControls() {
+    controls.classList.add('show');
+    clearTimeout(showControls._t);
+    showControls._t = setTimeout(function () {
+      controls.classList.remove('show');
+    }, 2600);
+  }
+  window.addEventListener('mousemove', showControls);
+  window.addEventListener('touchstart', showControls, { passive: true });
+  controls.addEventListener('pointerenter', function () { clearTimeout(showControls._t); });
+  controls.addEventListener('pointerleave', showControls);
+
+  // 全屏按钮
+  $('fsBtn').addEventListener('click', async function () {
+    try {
+      if (!document.fullscreenElement) await document.documentElement.requestFullscreen();
+      else await document.exitFullscreen();
+    } catch (e) {}
+  });
+
+  // 解决浏览器拦截自动播放的遮罩层
+  playHint.addEventListener('click', async function () {
+    try { await player.play(); playHint.classList.add('hidden'); } catch (e) {}
+  });
+
+  // 支持按回车键全屏
+  window.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') $('fsBtn').click();
+  });
+
+  function showError(msg) {
+    statusEl.classList.add('hidden');
+    const box = document.createElement('div');
+    box.id = 'errorBox';
+    box.innerHTML =
+      '<div class="inner">' +
+        '<h1>无法加载视频列表</h1>' +
+        '<p>' + msg + '</p>' +
+        '<p style="margin-top:16px">请确认：<br>' +
+          '1. 同目录下存在 <code>videos.json</code><br>' +
+          '2. 通过 http(s) 访问（<code>file://</code> 下 fetch 会被拦截）<br>' +
+          '3. 本地测试可运行 <code>npx serve</code> 或 <code>python3 -m http.server</code>' +
+        '</p>' +
+      '</div>';
+    document.body.appendChild(box);
+  }
+
+  (async function init() {
+    try {
+      list = await loadList();
+    } catch (e) {
+      showError('读取 videos.json 失败：' + e.message);
+      return;
+    }
+    if (!list.length) { showError('videos.json 里没有任何视频。'); return; }
+
+    statusEl.classList.add('hidden');
+    showControls();
+
+    const v = new URLSearchParams(location.search).get('v');
+    if (v) {
+      let idx = -1;
+      if (/^\d+$/.test(v)) idx = parseInt(v, 10) - 1;
+      else idx = list.findIndex(function (it) { return it.src.split('/').pop() === v || it.src === v; });
+      if (idx >= 0 && idx < list.length) { await playIndex(idx); return; }
+    }
+
+    await playNext();
+  })();
 
 })();
 </script>
