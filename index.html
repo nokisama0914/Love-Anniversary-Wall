@@ -26,16 +26,6 @@
     pointer-events: none;
   }
 
-  #info {
-    position: fixed; left: 50%; bottom: 92px; transform: translateX(-50%);
-    z-index: 9; max-width: 80vw; padding: 6px 14px; border-radius: 999px;
-    font-size: 12px; color: #c7d2fe; background: rgba(20,22,30,.6);
-    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-    opacity: 0; transition: opacity .3s; pointer-events: none;
-  }
-  #info.show { opacity: 1; }
-
   .play-hint {
     position: fixed; left: 50%; top: 50%; transform: translate(-50%,-50%);
     z-index: 8; width: 88px; height: 88px; padding-left: 8px;
@@ -93,7 +83,6 @@
 
   @media (max-width: 480px) {
     .ctrl { width: 44px; height: 44px; font-size: 16px; }
-    #info { bottom: 84px; }
   }
 </style>
 </head>
@@ -103,11 +92,11 @@
 
 <div id="status">正在加载视频列表…</div>
 <button id="playHint" class="play-hint hidden" title="点击播放">▶</button>
-<div id="info"></div>
 
-<!-- 这里只保留全屏按钮 -->
+<!-- 仅保留静音和全屏按键 -->
 <div id="controls">
-  <button class="ctrl" id="fsBtn" title="全屏">⛶</button>
+  <button class="ctrl" id="muteBtn" title="静音 / 取消静音 (M)">🔇</button>
+  <button class="ctrl" id="fsBtn" title="全屏 (Enter)">⛶</button>
 </div>
 
 <div id="toast"></div>
@@ -124,7 +113,6 @@
   const $ = (id) => document.getElementById(id);
   const player   = $('player');
   const statusEl = $('status');
-  const infoEl   = $('info');
   const controls = $('controls');
   const playHint = $('playHint');
   const toastEl  = $('toast');
@@ -134,22 +122,14 @@
   let lastIndex = -1;
   let failStreak = 0;
 
-  // 强制默认静音和循环，因为已经没有控制按钮了
-  const muted = false;
-  const loopMode = true;
+  // 默认尝试开启声音
+  let muted = false; 
 
   function toast(msg, ms = 2200) {
     toastEl.textContent = msg;
     toastEl.classList.add('show');
     clearTimeout(toast._t);
     toast._t = setTimeout(() => toastEl.classList.remove('show'), ms);
-  }
-
-  function showInfo(text) {
-    infoEl.textContent = text;
-    infoEl.classList.add('show');
-    clearTimeout(showInfo._t);
-    showInfo._t = setTimeout(() => infoEl.classList.remove('show'), 3200);
   }
 
   function normalize(data) {
@@ -179,7 +159,6 @@
     }
   }
 
-  /* 洗牌袋：随机且这一轮内不重复 */
   function nextIndex() {
     if (!list.length) return -1;
     if (list.length === 1) return 0;
@@ -202,12 +181,10 @@
     lastIndex = idx;
 
     player.src = item.src;
-    player.loop = loopMode;
+    // 强制开启循环播放
+    player.loop = true;
     player.muted = muted;
     player.load();
-
-    const label = item.title || item.src.split('/').pop();
-    showInfo((idx + 1) + ' / ' + list.length + ' · ' + label);
 
     try {
       await player.play();
@@ -215,7 +192,20 @@
       failStreak = 0;
     } catch (err) {
       if (err && err.name === 'AbortError') return;
-      playHint.classList.remove('hidden');
+      
+      // 带声音播放失败被拦截，立刻静音保底播放
+      player.muted = true;
+      muted = true; 
+      syncMute();
+      
+      try {
+        await player.play();
+        playHint.textContent = '🔇';
+        playHint.classList.remove('hidden');
+      } catch (e) {
+        playHint.textContent = '▶';
+        playHint.classList.remove('hidden');
+      }
     }
   }
 
@@ -223,6 +213,17 @@
     const idx = nextIndex();
     if (idx >= 0) await playIndex(idx);
   }
+
+  // 全局点击解锁声音
+  document.addEventListener('click', function() {
+    if (muted && player.src) {
+      muted = false;
+      player.muted = false;
+      syncMute();
+      playHint.classList.add('hidden');
+      if (player.paused) player.play().catch(()=>{});
+    }
+  });
 
   player.addEventListener('error', function () {
     if (!player.getAttribute('src')) return;
@@ -235,9 +236,9 @@
     setTimeout(playNext, 400);
   });
 
-  // 如果强制循环了，就不会触发 ended，所以这段逻辑不冲突，留着以防万一
+  // 因为强制循环了，大概率不会触发 ended，这里保留以防万一关闭循环
   player.addEventListener('ended', function () {
-    if (!loopMode) playNext();
+    playNext();
   });
 
   function showControls() {
@@ -252,22 +253,45 @@
   controls.addEventListener('pointerenter', function () { clearTimeout(showControls._t); });
   controls.addEventListener('pointerleave', showControls);
 
-  // 全屏按钮
-  $('fsBtn').addEventListener('click', async function () {
+  function syncMute() {
+    $('muteBtn').textContent = muted ? '🔇' : '🔊';
+  }
+
+  $('muteBtn').addEventListener('click', function (e) {
+    e.stopPropagation(); // 阻止触发全局click
+    muted = !muted;
+    player.muted = muted;
+    syncMute();
+    toast(muted ? '已静音' : '已开启声音', 1200);
+    if (!muted && player.paused) {
+      player.play().catch(function () { playHint.classList.remove('hidden'); });
+    }
+  });
+
+  $('fsBtn').addEventListener('click', async function (e) {
+    e.stopPropagation();
     try {
       if (!document.fullscreenElement) await document.documentElement.requestFullscreen();
       else await document.exitFullscreen();
     } catch (e) {}
   });
 
-  // 解决浏览器拦截自动播放的遮罩层
-  playHint.addEventListener('click', async function () {
+  playHint.addEventListener('click', async function (e) {
+    e.stopPropagation();
+    if (muted) {
+      muted = false;
+      player.muted = false;
+      syncMute();
+      playHint.classList.add('hidden');
+    }
     try { await player.play(); playHint.classList.add('hidden'); } catch (e) {}
   });
 
-  // 支持按回车键全屏
   window.addEventListener('keydown', function (e) {
-    if (e.key === 'Enter') $('fsBtn').click();
+    if (e.target && /input|textarea/i.test(e.target.tagName)) return;
+    const k = e.key.toLowerCase();
+    if (k === 'm') $('muteBtn').click();
+    else if (k === 'enter') $('fsBtn').click();
   });
 
   function showError(msg) {
@@ -288,6 +312,8 @@
   }
 
   (async function init() {
+    syncMute();
+
     try {
       list = await loadList();
     } catch (e) {
