@@ -194,7 +194,7 @@
       if (err && err.name === 'AbortError') return;
       
       // 带声音播放失败被拦截，立刻静音保底播放
-      player.muted = true;
+      player.muted = false;
       muted = true; 
       syncMute();
       
